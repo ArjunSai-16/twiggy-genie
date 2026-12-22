@@ -1,0 +1,4 @@
+{"name":"twiggy-genie","private":true,"type":"module",
+"scripts":{"dev":"vite","dev:backend":"backend\\.venv\\Scripts\\python.exe -m uvicorn backend.app.main:app --reload","build":"tsc --noEmit && vite build","typecheck":"tsc --noEmit","test":"vitest run","test:backend":"backend\\.venv\\Scripts\\python.exe -m pytest backend\\tests -q","eval":"backend\\.venv\\Scripts\\python.exe -m backend.evals.run_evals"},
+"dependencies":{"react":"18.3.1","react-dom":"18.3.1","react-router-dom":"6.28.0","lucide-react":"0.468.0"},
+"devDependencies":{"typescript":"5.6.3","vite":"6.4.1","@vitejs/plugin-react":"4.3.4","tailwindcss":"4.1.11","@tailwindcss/vite":"4.1.11","vitest":"3.2.4","@types/react":"18.3.12","@types/react-dom":"18.3.1"}}
