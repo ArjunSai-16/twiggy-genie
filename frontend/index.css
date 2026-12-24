@@ -1,0 +1,71 @@
+@import "tailwindcss";
+*{box-sizing:border-box}
+html,body,#root{height:100%;margin:0}
+body{background:#fbf8f3;color:#24272b;font-family:ui-rounded,"Nunito Sans",system-ui,sans-serif}
+.btn{border-radius:.75rem;padding:.5rem 1rem;font-weight:700;background:#c2460a;color:#fff}
+.alt{background:#fff;color:#24272b;border:1px solid #ddd5c8}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.card{background:#fff;border:1px solid #ece5d9;border-radius:1rem;padding:1rem}
+.input{border:1px solid #cfc6b8;border-radius:.75rem;padding:.5rem .75rem;background:#fff;width:100%}
+:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+.app-header{z-index:20;display:flex;min-height:60px;align-items:center;gap:12px;border-bottom:1px solid #ece5d9;background:#fff;padding:8px 20px}
+.brand{display:flex;flex:none;align-items:center;gap:8px;font-size:18px;font-weight:850;letter-spacing:-.03em;color:#24272b}
+.brand-mark{display:grid;height:30px;width:30px;place-items:center;border-radius:9px;background:#c2460a;color:white}
+.location-link{display:flex;align-items:center;gap:5px;border-left:1px solid #e5dfd4;padding-left:14px;font-size:13px;font-weight:650;color:#45413c}
+.main-nav{display:flex;flex:1;align-items:center;justify-content:center;gap:5px}
+.nav-link{display:flex;align-items:center;gap:6px;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;color:#393632}
+.nav-link.active{background:#fff0e3;color:#a93605}
+.demo-badge,.demo-strip{background:#fff0dc;color:#87420e}
+.demo-badge{border-radius:999px;padding:5px 10px;font-size:11px;font-weight:750}
+.demo-strip{padding:5px 12px;text-align:center;font-size:11px;font-weight:650}
+.cart-link{display:flex;align-items:center;gap:7px;border-radius:10px;background:#bd3e06;padding:8px 11px;color:white;font-size:13px;font-weight:750}
+.cart-link b,.tab-count{display:grid;min-width:20px;height:20px;place-items:center;border-radius:999px;background:white;color:#a93605;font-size:11px}
+.profile-menu{position:relative}
+.profile-menu summary{display:flex;cursor:pointer;align-items:center;gap:7px;list-style:none;font-size:13px;font-weight:650}
+.profile-menu summary::-webkit-details-marker{display:none}
+.avatar{display:grid;height:32px;width:32px;place-items:center;border-radius:50%;background:#f3ddca;font-weight:800;color:#77350e}
+.profile-dropdown{position:absolute;right:0;top:42px;z-index:40;display:grid;min-width:190px;gap:4px;border:1px solid #e8dfd3;border-radius:14px;background:white;padding:8px;box-shadow:0 12px 30px #29231a20}
+.profile-dropdown a,.profile-dropdown button{display:flex;align-items:center;gap:8px;border-radius:8px;padding:9px;text-align:left;font-size:13px}
+.profile-dropdown a:hover,.profile-dropdown button:hover{background:#fff5ec}
+.filter-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #dcd5ca;border-radius:999px;background:white;padding:7px 11px;font-size:12px;font-weight:650}
+.filter-chip.selected{border-color:#95b783;background:#edf5e9;color:#315e29}
+.food-card{border:1px solid #ece5d9;border-radius:15px;background:white;box-shadow:0 2px 6px #37230b08}
+.food-art{display:flex;height:82px;align-items:center;justify-content:center;gap:10px;background:radial-gradient(ellipse at center,#ffe7bd 0,#f8d4a0 32%,#f7eee2 33%,#f7eee2 100%);color:#73320d}
+.food-art span{font-size:38px;filter:drop-shadow(0 3px 2px #4c281522)}
+.food-art svg{opacity:.55}
+.restaurant-art{display:flex;min-height:130px;align-items:center;justify-content:center;gap:14px;border-radius:10px;background:linear-gradient(135deg,#dce8ca,#f7e4c4 58%,#eac291);color:#58340f}
+.restaurant-art span:first-child{font-size:52px}
+.restaurant-art.large{min-height:230px}
+.diet-tag{display:inline-flex;align-items:center;border-radius:999px;background:#edf5e9;padding:4px 8px;color:#315e29;font-weight:650}
+.food-type-tag{display:inline-flex;align-items:center;border-radius:999px;background:#f8eee7;padding:4px 8px;color:#824313;font-weight:650}
+.form-field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:650}
+.mobile-tabs{display:flex;min-height:58px;align-items:center;justify-content:space-around;border-top:1px solid #e8dfd3;background:#fff;padding:4px 8px env(safe-area-inset-bottom)}
+.mobile-tabs a{position:relative;display:flex;min-width:72px;flex-direction:column;align-items:center;gap:2px;padding:5px 10px;font-size:11px;font-weight:700}
+.mobile-tabs a[aria-current=page]{color:#bf4109}
+.tab-count{position:absolute;top:0;right:5px}
+.login-page{display:grid;min-height:100dvh;background:#fff}
+.login-hero{display:flex;min-height:280px;flex-direction:column;justify-content:space-between;overflow:hidden;background:radial-gradient(ellipse at 70% 70%,#72451f 0,#392514 38%,#21170f 100%);padding:24px;color:white}
+.hero-copy h1{font-size:clamp(34px,5vw,56px);font-weight:850;line-height:1.04;letter-spacing:-.04em}
+.hero-copy h1 em{font-family:Georgia,serif;font-weight:500}
+.hero-copy p{max-width:330px;margin-top:12px;color:#eee1d4}
+.hero-food{display:flex;gap:12px;margin-top:20px}
+.hero-food span{display:grid;height:52px;width:52px;place-items:center;border:1px solid #ffffff44;border-radius:50%;background:#ffffff18;font-size:27px}
+.login-form-wrap{display:grid;place-items:center;padding:30px 20px}
+.login-card{width:min(100%,410px)}
+.demo-button{border:1px solid #efc6a9;background:#fff0e3;color:#8e350b}
+.password-toggle{position:absolute;right:4px;top:4px;display:grid;height:36px;width:38px;place-items:center;border-radius:8px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
+@media(min-width:768px){.login-page{grid-template-columns:1.05fr .95fr}.login-hero{min-height:100dvh;padding:36px 8vw}.login-form-wrap{padding:40px}}
+@media(min-width:768px){.mobile-tabs{display:none}}
+@media(max-width:767px){
+ .app-header{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 10px;padding:8px 12px}
+ .brand{grid-column:1;grid-row:1;font-size:16px}
+ .main-nav{grid-column:1/-1;grid-row:2;justify-content:space-between}
+ .nav-link{justify-content:center;padding:7px 9px;font-size:12px}
+ .location-link{display:none}
+ .demo-badge{display:none}
+ .cart-link{grid-column:2;grid-row:1;padding:7px 9px;font-size:12px}
+ .profile-menu{grid-column:3;grid-row:1}
+ .demo-strip{font-size:10px}
+ .login-hero{min-height:240px;padding:20px}
+}
