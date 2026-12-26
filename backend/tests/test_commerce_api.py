@@ -11,9 +11,19 @@ from backend.app.main import app
 
 @pytest.fixture(scope="session")
 def client(tmp_path_factory):
+    original_database_url = database.DATABASE_URL
+    original_database_path = database.DATABASE_PATH
+    original_genie_api_key = genie_module.GENIE_API_KEY
+    database.DATABASE_URL = None
+    genie_module.GENIE_API_KEY = ""
     database.DATABASE_PATH = tmp_path_factory.mktemp("twiggy-test") / "test.sqlite3"
-    with TestClient(app) as test_client:
-        yield test_client
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        database.DATABASE_URL = original_database_url
+        database.DATABASE_PATH = original_database_path
+        genie_module.GENIE_API_KEY = original_genie_api_key
 
 
 def token(client: TestClient, **profile) -> str:
