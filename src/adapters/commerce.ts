@@ -9,6 +9,7 @@ export type Order={id:string;restaurant_id:string;restaurant:string;city:string;
 export type ChatEvent=Record<string,unknown>&{type:string};
 
 const TOKEN_KEY='twiggy.auth.token';
+const API_BASE_URL=(import.meta.env.VITE_API_BASE_URL||'').replace(/\/+$/,'');
 export const storedToken=()=>localStorage.getItem(TOKEN_KEY);
 const saveToken=(token:string|null)=>token?localStorage.setItem(TOKEN_KEY,token):localStorage.removeItem(TOKEN_KEY);
 
@@ -17,7 +18,7 @@ async function request<T>(path:string,options:RequestInit={},authenticated=true)
  if(options.body&&!headers.has('Content-Type'))headers.set('Content-Type','application/json');
  const token=storedToken();
  if(authenticated&&token)headers.set('Authorization',`Bearer ${token}`);
- const response=await fetch(path,{...options,headers});
+ const response=await fetch(`${API_BASE_URL}${path}`,{...options,headers});
  const body=await response.json().catch(()=>null) as {detail?:string}|null;
  if(!response.ok)throw new Error(body?.detail||`Request failed (${response.status}).`);
  return body as T;
@@ -54,7 +55,7 @@ export const commerceApi={
  async track(orderId:string){return request<Order>(`/api/orders/${encodeURIComponent(orderId)}`)},
  async cancel(orderId:string){return request<Order>(`/api/orders/${encodeURIComponent(orderId)}/cancel`,json('POST'))},
  async stream(message:string,conversationId:string|undefined,onEvent:(event:ChatEvent)=>void,signal:AbortSignal){
-  const response=await fetch('/api/agent/stream',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${storedToken()||''}`},body:JSON.stringify({message,conversation_id:conversationId||null}),signal});
+  const response=await fetch(`${API_BASE_URL}/api/agent/stream`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${storedToken()||''}`},body:JSON.stringify({message,conversation_id:conversationId||null}),signal});
   if(!response.ok){const body=await response.json().catch(()=>null);throw new Error(body?.detail||`Genie request failed (${response.status}).`)}
   if(!response.body)throw new Error('The server did not open a chat stream.');
   const reader=response.body.getReader(),decoder=new TextDecoder();
