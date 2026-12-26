@@ -1,21 +1,37 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from starlette.types import ASGIApp
 
 from backend.app.api.routes import router
+from backend.app.core.config import ALLOWED_ORIGINS, ORDER_SIMULATOR_INTERVAL_SECONDS
 from backend.app.db.database import initialize_database
 from backend.app.mcp_server.server import mcp
+from backend.app.services import commerce
 from backend.app.services.commerce import CommerceError
+
+
+async def _order_simulator() -> None:
+    while True:
+        await asyncio.to_thread(commerce.advance_order_lifecycle)
+        await asyncio.sleep(ORDER_SIMULATOR_INTERVAL_SECONDS)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     initialize_database()
-    async with mcp.session_manager.run():
-        yield
+    simulator = asyncio.create_task(_order_simulator())
+    try:
+        async with mcp.session_manager.run():
+            yield
+    finally:
+        simulator.cancel()
+        try:
+            await simulator
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(
@@ -26,7 +42,7 @@ app = FastAPI(
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["Authorization", "Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version", "Mcp-Method"],

@@ -240,7 +240,9 @@ def get_catalog(user_id: str, query: str = "") -> list[dict[str, Any]]:
 
 
 def _ensure_cart(connection: sqlite3.Connection, user_id: str) -> int:
-    connection.execute("INSERT OR IGNORE INTO carts (user_id,version) VALUES (?,0)", (user_id,))
+    connection.execute(
+        "INSERT OR IGNORE INTO carts (user_id,version) VALUES (?,0)", (user_id,)
+    )
     return connection.execute("SELECT version FROM carts WHERE user_id=?", (user_id,)).fetchone()["version"]
 
 
@@ -446,6 +448,11 @@ def _advance_orders(connection: sqlite3.Connection, user_id: str | None = None) 
             connection.execute("UPDATE orders SET status=?,updated_at=? WHERE id=?", (status, now, row["id"]))
 
 
+def advance_order_lifecycle() -> None:
+    with connect() as connection:
+        _advance_orders(connection)
+
+
 def get_order(connection: sqlite3.Connection, user_id: str, order_id: str) -> dict[str, Any]:
     row = connection.execute(
         """SELECT o.*,r.name AS restaurant_name,r.city AS city
@@ -456,9 +463,16 @@ def get_order(connection: sqlite3.Connection, user_id: str, order_id: str) -> di
     if row is None:
         raise CommerceError(404, "Order not found.")
     items = connection.execute(
-        "SELECT dish_id,dish_name,quantity,unit_price FROM order_items WHERE order_id=?",
+        """SELECT oi.dish_id,oi.dish_name,oi.quantity,oi.unit_price,d.prep_minutes,
+                  r.id AS order_restaurant_id
+           FROM order_items oi
+           JOIN dishes d ON d.id=oi.dish_id
+           JOIN restaurants r ON r.id=d.restaurant_id WHERE oi.order_id=?""",
         (order_id,),
     ).fetchall()
+    profile = _profile(connection, user_id)
+    restaurant = connection.execute("SELECT * FROM restaurants WHERE id=?", (row["restaurant_id"],)).fetchone()
+    eta = max((estimated_eta(restaurant, item, profile) for item in items), default=None)
     return {
         "id": row["id"],
         "restaurant_id": row["restaurant_id"],
@@ -472,7 +486,7 @@ def get_order(connection: sqlite3.Connection, user_id: str, order_id: str) -> di
         "total": row["total"],
         "address": row["address"],
         "created_at": row["created_at"],
-        "eta_minutes": None,
+        "eta_minutes": eta,
     }
 
 

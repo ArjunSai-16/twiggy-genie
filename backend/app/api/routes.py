@@ -1,7 +1,6 @@
 import json
 import re
 import secrets
-import sqlite3
 import time
 from collections.abc import Iterator
 
@@ -20,7 +19,7 @@ from backend.app.api.schemas import (
     SignUpInput,
 )
 from backend.app.core.security import hash_password, issue_token, user_id_for_token, verify_password
-from backend.app.db.database import connect
+from backend.app.db.database import connect, database_integrity_errors
 from backend.app.services import commerce
 
 
@@ -69,7 +68,7 @@ def signup(data: SignUpInput) -> dict:
     profile = ProfileInput(diet=data.diet, allergens=data.allergens, city=data.city, budget=data.budget)
     try:
         user_id = _new_user(profile, name=data.name.strip(), email=email, password_hash=hash_password(data.password))
-    except sqlite3.IntegrityError as error:
+    except database_integrity_errors() as error:
         raise HTTPException(status_code=409, detail="An account with that email already exists.") from error
     token = issue_token(user_id)
     return {"token": token, "user": commerce.get_profile(user_id)}
