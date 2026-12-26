@@ -1,19 +1,86 @@
 import json
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from functools import lru_cache
 
-from backend.app.core.config import DATABASE_PATH, DISHES_FILE, RESTAURANTS_FILE
+from backend.app.core.config import DATABASE_PATH, DATABASE_URL, DISHES_FILE, RESTAURANTS_FILE
+
+
+class PostgresRow(dict):
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return tuple(self.values())[key]
+        return super().__getitem__(key)
+
+
+class PostgresCursor:
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    def fetchone(self):
+        row = self._cursor.fetchone()
+        return PostgresRow(row) if row is not None else None
+
+    def fetchall(self):
+        return [PostgresRow(row) for row in self._cursor.fetchall()]
+
+
+class PostgresConnection:
+    def __init__(self, connection):
+        self._connection = connection
+
+    @staticmethod
+    def _query(sql: str, parameters):
+        ignored_insert = bool(re.match(r"\s*INSERT\s+OR\s+IGNORE\s+INTO\b", sql, re.IGNORECASE))
+        if ignored_insert:
+            sql = re.sub(r"(\s*INSERT)\s+OR\s+IGNORE(\s+INTO\b)", r"\1\2", sql, flags=re.IGNORECASE)
+        if isinstance(parameters, dict):
+            sql = re.sub(r":([A-Za-z_]\w*)", r"%(\1)s", sql)
+        else:
+            sql = sql.replace("?", "%s")
+        if ignored_insert:
+            sql = sql.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+        return sql
+
+    def execute(self, sql: str, parameters=()):
+        return PostgresCursor(self._connection.execute(self._query(sql, parameters), parameters))
+
+    def executemany(self, sql: str, parameters):
+        cursor = self._connection.cursor()
+        cursor.executemany(self._query(sql, parameters[0] if parameters else ()), parameters)
+        return PostgresCursor(cursor)
+
+    def executescript(self, script: str):
+        for statement in script.split(";"):
+            if statement.strip():
+                self.execute(statement)
+
+    def commit(self):
+        self._connection.commit()
+
+    def rollback(self):
+        self._connection.rollback()
+
+    def close(self):
+        self._connection.close()
 
 
 @contextmanager
-def connect() -> Iterator[sqlite3.Connection]:
-    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(DATABASE_PATH, timeout=10)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-    connection.execute("PRAGMA journal_mode = WAL")
+def connect() -> Iterator:
+    if DATABASE_URL:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        connection = PostgresConnection(
+            psycopg.connect(DATABASE_URL, row_factory=dict_row, prepare_threshold=None)
+        )
+    else:
+        DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(DATABASE_PATH, timeout=10)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA journal_mode = WAL")
     try:
         yield connection
         connection.commit()
@@ -24,8 +91,18 @@ def connect() -> Iterator[sqlite3.Connection]:
         connection.close()
 
 
+def database_integrity_errors():
+    if DATABASE_URL:
+        import psycopg
+
+        return (sqlite3.IntegrityError, psycopg.IntegrityError)
+    return (sqlite3.IntegrityError,)
+
+
 def initialize_database() -> None:
     with connect() as connection:
+        if DATABASE_URL:
+            connection.execute("SELECT pg_advisory_xact_lock(748392105)")
         connection.executescript(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -121,13 +198,30 @@ def initialize_database() -> None:
                 last_dish_id TEXT,
                 updated_at REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS conversation_messages (
+                id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL DEFAULT '',
+                tool_call_id TEXT,
+                tool_calls_json TEXT,
+                created_at REAL NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_conversation_messages
+                ON conversation_messages(conversation_id, created_at);
             """
         )
         if connection.execute("SELECT COUNT(*) FROM restaurants").fetchone()[0] == 0:
             seed_catalog(connection)
+        if DATABASE_URL:
+            for table in (
+                "users", "auth_tokens", "restaurants", "dishes", "carts", "cart_items",
+                "orders", "order_items", "order_confirmations", "conversations", "conversation_messages",
+            ):
+                connection.execute(f'ALTER TABLE "{table}" ENABLE ROW LEVEL SECURITY')
 
 
-def seed_catalog(connection: sqlite3.Connection) -> None:
+def seed_catalog(connection) -> None:
     restaurants = json.loads(RESTAURANTS_FILE.read_text(encoding="utf-8"))
     dishes = json.loads(DISHES_FILE.read_text(encoding="utf-8"))
     connection.executemany(

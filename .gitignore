@@ -1,3 +1,11 @@
 node_modules
 dist
 .env
+backend/.venv/
+backend/**/__pycache__/
+backend/*.sqlite3
+backend/*.sqlite3-shm
+backend/*.sqlite3-wal
+backend/*.zip
+.pytest_cache/
+.ruff_cache/
