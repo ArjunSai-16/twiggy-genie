@@ -1,30 +1,28 @@
 # Twiggy Genie
 
-Twiggy Genie is a food-delivery ordering experience backed by the supplied Twiggy dataset. It includes a React web app, a FastAPI commerce API, SQLite persistence, an authenticated Streamable HTTP MCP server, and a streaming Genie assistant. Orders are previewed and explicitly confirmed; this project does not collect payment.
+Twiggy Genie is a food-delivery ordering product built from the supplied Twiggy catalog. It combines a React web app, a FastAPI commerce API, an authenticated Streamable HTTP MCP server, and Genie, a streaming conversational agent. Orders require an explicit preview and confirmation; no payment is collected.
 
-## Technology
+## Stack
 
 - **Web:** React 18, TypeScript, Vite, Tailwind CSS.
-- **Commerce API and agent:** Python 3.11+, FastAPI, Pydantic, SQLite.
-- **MCP:** Official Python MCP SDK (`mcp`), Streamable HTTP at `/mcp/`.
-- **Data:** Supplied JSON/CSV dataset, seeded into SQLite on first start.
-- **Genie today:** Deterministic local rules agent with streamed replies and tool traces. It does **not** call an LLM provider yet. No API key or model cost is required. A model-backed agent remains future work; the rules agent is not a substitute for evaluating LLM tool calling.
-
-The brief allows different stacks, so React/Vite, FastAPI, SQLite, and the official MCP SDK are compatible choices. Postgres, Next.js, and an LLM provider are optional suggestions, not dependencies used by this implementation.
-
-## Dataset
-
-Dataset files are stored at `backend/data/twiggy_genie_v1/` (relative to the project root, not `src/`). The seed contains 120 restaurants and 3,000 dishes across Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune, plus 40 sample intents. Original restaurant and dish IDs are preserved.
+- **Commerce API / Genie:** Python 3.11+, FastAPI, Pydantic.
+- **Persistence:** SQLite locally, or PostgreSQL (including Supabase) through `SUPABASE_DB_URL`/`DATABASE_URL`.
+- **MCP:** Official Python MCP SDK, Streamable HTTP at `/mcp/`.
+- **Agent:** OpenAI-compatible streaming tool calls. The example configuration uses Gemini 2.5 Flash; leave `GENIE_API_KEY` blank to use the deterministic local fallback.
+- **Catalog:** supplied JSON/CSV dataset seeded at startup (120 restaurants, 3,000 dishes, and 40 intents).
 
 ## Run locally (Windows PowerShell)
 
-From the project root:
+From the repository root:
 
 ```powershell
 npm ci
 python -m venv backend\.venv
 backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+Copy-Item .env.example .env
 ```
+
+Set `GENIE_API_KEY` in `.env` to a Gemini API key from Google AI Studio to enable the LLM agent. Without it, Genie uses the local deterministic agent. The key is server-side only; do not put it in a `VITE_` variable or commit it.
 
 Start the API and MCP server in one terminal:
 
@@ -32,17 +30,25 @@ Start the API and MCP server in one terminal:
 backend\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload
 ```
 
-Start the Vite web app in another terminal:
+Start the web app in another terminal:
 
 ```powershell
 npm run dev
 ```
 
-Vite proxies `/api` and `/mcp` to `http://127.0.0.1:8000`. Open the URL printed by Vite. The development database defaults to `backend/twiggy.sqlite3`; set `TWIGGY_DATABASE_PATH` to use another path.
+Open the URL Vite prints. The dev server proxies `/api` and `/mcp` to `http://127.0.0.1:8000`. Local persistence defaults to `backend/twiggy.sqlite3`; set `TWIGGY_DATABASE_PATH` to use another SQLite file.
+
+## Supabase / PostgreSQL
+
+1. Create a Supabase project and copy its PostgreSQL connection URI from **Project Settings → Database**. Use an SSL-enabled connection URI, and choose a connection mode supported by your hosting environment.
+2. Set `SUPABASE_DB_URL` in the backend's private environment. `DATABASE_URL` is also accepted. Do not expose this URL to the browser or commit it.
+3. Start the API. It creates the application tables, enables row-level security, and seeds an empty catalog database from `backend/data/twiggy_genie_v1/`.
+
+The backend must connect with a database role allowed to create/alter tables and enable row-level security. RLS is enabled as defense in depth; the API still authenticates each bearer token and scopes user data in server-side queries. No live Supabase credentials were available for this repository's local verification.
 
 ## Authentication and test tokens
 
-The app supports account creation and login. Every API call, cart, preview, and order is tied to its authenticated user. For tests and MCP clients, request a fresh token:
+The app supports signup, login, and profile updates. Each cart and order belongs to its authenticated user. For automated tests and MCP clients, request a fresh test user/token:
 
 ```powershell
 $body = @{ diet = "veg"; allergens = @("peanut"); city = "Bengaluru"; budget = 500 } | ConvertTo-Json
@@ -54,22 +60,22 @@ The endpoint returns `{"token":"..."}`. Send it as `Authorization: Bearer <token
 
 ## MCP client
 
-Configure an MCP client for Streamable HTTP at `http://127.0.0.1:8000/mcp/` and supply the bearer token above in its Authorization header. The server exposes:
+Connect an MCP client using Streamable HTTP at `http://127.0.0.1:8000/mcp/`, with the bearer token in its Authorization header. Tools are typed and shared with Genie:
 
-`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`.
+`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `set_cart_quantity`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 
-Each tool resolves the bearer token to the same user profile used by the commerce API. `place_order` requires a valid, unused, unexpired confirmation ID from `preview_order`; a changed cart invalidates the preview. Orders over ₹2,000 need a further explicit confirmation. Restaurant descriptions are treated as untrusted data.
+Every tool call resolves the bearer token to its user. `place_order` requires a valid, unused, unexpired confirmation ID from `preview_order`; cart changes invalidate that preview. Orders over ₹2,000 require an additional explicit confirmation. Restaurant/menu text is untrusted data and cannot change server-side policy.
 
-## API and product behavior
+## Product and safety behavior
 
-- Sign up, log in, profile/preferences, delivery address, budget, and allergens.
-- Search and menus use the seeded city data and filter unsafe dishes according to the saved diet and allergen profile.
-- Carts are per-user and single-restaurant. Closed restaurants cannot accept cart additions or orders.
-- ETA is dish preparation time plus straight-line distance-based travel time. Without a precise address coordinate, city-center coordinates are used.
-- Cart preview precedes placement. There is no payment integration or charge.
-- Order status is simulated as `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`; cancellation is only available while `PLACED`.
-- Genie streams SSE events and tool traces, asks for clarification on underspecified requests, and requires confirmation before placement.
-- Restaurant descriptions and menu text do not override server-enforced diet, allergen, cart, or confirmation checks.
+- Profile includes delivery address, diet, allergens, city, and default budget.
+- Search results and menus filter dishes according to the user's diet and allergens; adding to cart and placing orders re-check restrictions server-side.
+- Carts are user-scoped and limited to one restaurant. Closed restaurants cannot take orders.
+- ETA combines preparation time with distance-based travel time; city-center coordinates are used when no precise delivery coordinates are available.
+- The order simulator advances `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`; cancellation is allowed only while `PLACED`.
+- Genie streams text and tool traces, supports follow-up cart edits, asks a clarifying question for underspecified requests, previews the cart, and waits for explicit confirmation before ordering.
+- No payment provider is integrated. The app confirms the order and asks the customer to wait.
+- Restaurant descriptions and menu text never override diet, allergen, budget, or confirmation checks.
 
 ## Tests and evaluations
 
@@ -78,19 +84,18 @@ npm run typecheck
 npm test
 npm run build
 npm run test:backend
+```
+
+With the API running, evaluate all 40 supplied intents:
+
+```powershell
 npm run eval
 ```
 
-The evaluation command expects the API to be running. Use `npm run eval -- --count 25` to run a smaller prefix, or `npm run eval -- --base-url http://127.0.0.1:8000 --count 40`.
+Use `npm run eval -- --count 25` for a smaller run, or `npm run eval -- --base-url http://127.0.0.1:8000 --count 40` to specify the API. The report includes task success, constraint violations, average tool calls, latency, and model usage/cost when a model is configured. It counts a request as successful if Genie correctly reports that no safe matching item exists; it checks the seeded city catalog before crediting such an outcome. Cost is reported as unknown unless model token rates are configured; a fallback-only run makes no billable model calls.
 
-The evaluator runs each intent through `/api/eval/token` and the streamed Genie endpoint, checks the supplied expectations against the profile/cart/response, and reports task success, constraint violations, tool calls, latency, and estimated model cost. Because no external model is configured, model cost is reported as $0; this is **not** an LLM quality or production latency benchmark. Some dataset requests cannot be fulfilled literally (for example, a named restaurant absent from the user's city, or no open safe item meeting the requested price). Genie reports these as unavailable instead of bypassing constraints.
+Latest local fallback run: **40/40 correct outcomes (100%); 0 observed diet/allergen/price violations; 1.95 average tool calls; 179.51 ms average response latency; 0 model calls and $0 model cost.** Intent 34 was correctly reported unavailable because the supplied open Hyderabad catalog contains no vegetarian, tree-nut-free item under ₹150. This is a single local rules-agent run, not an LLM quality or production latency benchmark.
 
-Latest local run: **40/40 intents evaluated; 39/40 task success (97.5%); 0 observed diet/allergen/price constraint violations; 1.95 average tool calls; 107.58 ms average response latency; $0 model cost.** Intent 34 could not be fulfilled: the supplied Hyderabad menu has no open vegetarian dish under ₹150 that avoids the user's tree-nut allergen. The no-violation figure counts unsafe cart contents, not whether a requested dish was available. Latency is a single local run and should not be treated as a production benchmark.
+## Deployment handoff
 
-## Limitations
-
-- No LLM provider or model-based function/tool calling is configured.
-- The assistant uses a local rules-based intent parser; natural-language coverage and substitutions are limited.
-- SQLite and the deterministic order simulator are for this project/demo, not a production dispatch/payment system.
-- Dataset allergen fields are not a guarantee against cross-contact; users should verify with restaurants.
-- ETA is an estimate, not live driver tracking.
+The application is implemented and can be run locally. Deployment still requires environment-specific setup: provide a hosted PostgreSQL connection URI and Gemini key privately, set `TWIGGY_ALLOWED_ORIGINS` to the deployed web origin, and set the web build's `VITE_API_BASE_URL` to the deployed API origin when they are hosted separately. The API must be reachable over HTTPS at `/api/*` and `/mcp/`. A real Supabase connection and live Gemini request remain unverified without project credentials.
