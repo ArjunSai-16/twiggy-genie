@@ -97,18 +97,23 @@ def _history(conversation_id: str) -> list[dict]:
     with connect() as connection:
         rows = connection.execute(
             """SELECT role,content,tool_call_id,tool_calls_json
-               FROM conversation_messages WHERE conversation_id=?
+               FROM conversation_messages
+               WHERE conversation_id=? AND role IN ('user','assistant')
+                 AND tool_calls_json IS NULL
                ORDER BY created_at DESC,id DESC LIMIT 24""",
             (conversation_id,),
         ).fetchall()
     messages = []
     for row in reversed(rows):
-        message = {"role": row["role"], "content": row["content"] or None}
-        if row["tool_call_id"]:
-            message["tool_call_id"] = row["tool_call_id"]
-        if row["tool_calls_json"]:
-            message["tool_calls"] = json.loads(row["tool_calls_json"])
-        messages.append(message)
+        content = (row["content"] or "").strip()
+        if not content:
+            continue
+        if messages and messages[-1]["role"] == row["role"]:
+            messages[-1]["content"] += f"\n{content}"
+        else:
+            messages.append({"role": row["role"], "content": content})
+    if messages and messages[0]["role"] == "assistant":
+        messages.pop(0)
     return messages
 
 
@@ -552,6 +557,7 @@ def _run_llm_turn(user_id: str, conversation_id: str | None, message: str) -> It
                 messages.append({
                     "role": "tool",
                     "tool_call_id": call["id"],
+                    "name": call_name,
                     "content": serialized,
                 })
                 if call_name == "add_to_cart" or call_name == "set_cart_quantity" or call_name == "view_cart":

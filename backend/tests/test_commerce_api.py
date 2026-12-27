@@ -1,3 +1,4 @@
+import copy
 import json
 from types import SimpleNamespace
 
@@ -181,6 +182,35 @@ def test_genie_clarifies_and_requires_order_confirmation(client):
     assert order["status"] == "PLACED"
 
 
+def test_llm_history_omits_old_tool_turns_and_coalesces_unanswered_user_turns(client):
+    user_token = token(client)
+    user_id = client.get("/api/me", headers=headers(user_token)).json()["id"]
+    conversation_id, _ = genie_module._conversation(user_id, None)
+    genie_module._save_message(conversation_id, "user", "First request")
+    genie_module._save_message(
+        conversation_id,
+        "assistant",
+        "",
+        tool_calls=[{
+            "id": "call-search",
+            "type": "function",
+            "function": {"name": "search_restaurants", "arguments": "{}"},
+        }],
+    )
+    genie_module._save_message(
+        conversation_id, "tool", '{"ok":true}', tool_call_id="call-search"
+    )
+    genie_module._save_message(conversation_id, "assistant", "Here is a safe dessert.")
+    genie_module._save_message(conversation_id, "user", "A dessert under 150")
+
+    history = genie_module._history(conversation_id)
+    assert history == [
+        {"role": "user", "content": "First request"},
+        {"role": "assistant", "content": "Here is a safe dessert."},
+        {"role": "user", "content": "A dessert under 150"},
+    ]
+
+
 def test_postgres_query_adapter_rewrites_placeholders():
     from backend.app.db.database import PostgresConnection, PostgresRow
 
@@ -234,9 +264,11 @@ def test_llm_tool_calls_share_mcp_services_and_wait_for_yes(client, monkeypatch)
         def __init__(self):
             self.round = 0
             self.tool_schemas = []
+            self.messages_by_round = []
 
         def create(self, **kwargs):
             self.tool_schemas = kwargs["tools"]
+            self.messages_by_round.append(copy.deepcopy(kwargs["messages"]))
             self.round += 1
             if self.round == 1:
                 return iter([tool_chunk("search_restaurants", {"query": ""})])
@@ -267,6 +299,8 @@ def test_llm_tool_calls_share_mcp_services_and_wait_for_yes(client, monkeypatch)
     names = [event["name"] for event in first if event["type"] == "tool"]
     assert names == ["search_restaurants", "add_to_cart", "preview_order"]
     assert all(tool["function"]["name"] != "place_order" for tool in completions.tool_schemas)
+    assert completions.messages_by_round[1][-1]["role"] == "tool"
+    assert completions.messages_by_round[1][-1]["name"] == "search_restaurants"
     assert not any(event["type"] == "order" for event in first)
 
     confirmed = _stream_events(client.post(
