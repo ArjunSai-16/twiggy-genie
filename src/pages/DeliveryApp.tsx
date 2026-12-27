@@ -218,7 +218,7 @@ function GenieScreen({cart,setCart,conversationId,setConversation,onError}:{cart
    if(event.type==='order'&&event.order){setCart({version:0,restaurant:null,items:[],subtotal:0,total:0,charges:[],eta_minutes:null,budget:0});setPreview(null)}
    if(event.type==='error')throw new Error(String(event.message||'Genie could not complete that request.'));
   },controller.signal)}
-  catch(reason){if(!controller.signal.aborted)onError((reason as Error).message)}
+  catch(reason){if(!controller.signal.aborted){const message=(reason as Error).message;setMessages(current=>current.map((line,index)=>index===assistantIndex?{...line,text:`Genie couldn't complete that request: ${message}`}:line))}}
   finally{abort.current=null;setBusy(false);if(!controller.signal.aborted)commerceApi.cart().then(setCart).catch(()=>{})}
  };
  const suggestions=['Spicy vegetarian under ₹300','A Jain-friendly light lunch','Chicken biryani for two','A dessert under ₹150'];
@@ -227,14 +227,14 @@ function GenieScreen({cart,setCart,conversationId,setConversation,onError}:{cart
   <div ref={scroll} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
    {messages.map((line,index)=><article key={`${index}-${line.role}`} className={line.role==='user'?'ml-auto max-w-[85%] rounded-2xl bg-stone-800 px-4 py-3 text-sm text-white':'max-w-[95%] space-y-2'}>
     {line.tools.length>0&&<details className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs"><summary className="cursor-pointer font-bold">Tool activity · {line.tools.length}</summary><ul className="mt-2 list-inside list-disc text-stone-600">{line.tools.map((tool,toolIndex)=><li key={`${tool}-${toolIndex}`}>{tool}</li>)}</ul></details>}
-    {line.text&&<p className="whitespace-pre-wrap rounded-2xl bg-stone-100 px-4 py-3 text-sm">{line.text}</p>}
+    {line.text&&<p className={line.role==='user'?'whitespace-pre-wrap':'whitespace-pre-wrap rounded-2xl bg-stone-100 px-4 py-3 text-sm text-stone-900'}>{line.text}</p>}
     {index===messages.length-1&&preview&&<div className="rounded-xl border border-orange-200 bg-orange-50 p-3 text-sm"><b>Cart preview · {formatRupees(preview.cart.total)}</b><p>{preview.cart.items.map(item=>`${item.quantity} × ${item.dish.name}`).join(', ')}</p><Link className="mt-1 inline-flex font-bold text-orange-900 underline" to="/cart">Open checkout</Link></div>}
    </article>)}
    {busy&&<p role="status" className="text-xs text-stone-500">Genie is checking safe menu options…</p>}
   </div>
   {messages.length===1&&<div className="flex flex-wrap gap-2 px-4 pb-3">{suggestions.map(suggestion=><button key={suggestion} className="filter-chip" onClick={()=>send(suggestion)}>{suggestion}</button>)}</div>}
   <form className="flex gap-2 border-t border-stone-200 p-3" onSubmit={event=>{event.preventDefault();send()}}>
-   <textarea aria-label="Message Genie" className="input resize-none" rows={2} value={input} onChange={event=>setInput(event.target.value)} placeholder="Try: order something spicy under ₹300, no peanuts…"/>
+   <textarea aria-label="Message Genie" className="input resize-none text-stone-900 placeholder:text-stone-500" rows={2} value={input} onChange={event=>setInput(event.target.value)} placeholder="Try: order something spicy under ₹300, no peanuts…"/>
    <button className="btn self-end" disabled={busy||!input.trim()}>{busy?'Working…':'Send'}</button>
   </form>
   {cart?.items.length?<Link to="/cart" className="border-t border-stone-100 px-4 py-2 text-center text-xs font-semibold text-orange-900">Live cart · {cart.items.reduce((sum,line)=>sum+line.quantity,0)} items · {formatRupees(cart.total)} — Review</Link>:null}
